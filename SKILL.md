@@ -1,6 +1,6 @@
 ---
 name: gflow-autopilot
-description: Batch-generate Google Flow images and video clips from a JSONL jobs file with Playwright (no screenshots), choosing model, aspect ratio, resolution and outputs per run. Use for any Flow submit/download batch instead of driving Flow by hand in a browser.
+description: Google Flow automation - bulk-generate Nano Banana images and Omni Flash / Veo clips from a JSONL prompt list with Playwright (no screenshots), choosing model, aspect, resolution and outputs; uploads refs and start frames, downloads free versions. Use for any Google Flow image/clip batch instead of driving Flow in a browser.
 ---
 
 # gflow-autopilot
@@ -14,12 +14,11 @@ Scripts: `scripts/gflow_autopilot.py` (CLI), `scripts/flow_page.js` (page helper
 
 ## Setup (once per computer)
 1. `pip install -r requirements.txt` (Python 3.9+). Chromium-family browsers need nothing else.
-2. `python scripts/gflow_autopilot.py browser --browser <chrome|edge|brave|opera|vivaldi|chromium|firefox|webkit|path>`
-   opens the browser with its own profile (`~/.gflow-autopilot/profile-<browser>`), no extensions, no sync.
-   **The user signs in to Google once in that window**; keep it open while jobs run.
-   `browser --list` shows installed browsers. Firefox/WebKit use Playwright's builds (`playwright install firefox`)
-   and open their own window for each command.
-3. `python scripts/gflow_autopilot.py new-project` creates a Flow project and prints its URL (or use an existing one).
+2. `python scripts/gflow_autopilot.py setup [--browser edge] [--title "Project name"]`: opens the browser with its own
+   profile (no extensions, no sync), **waits until the user has signed in to Google once**, optionally creates a
+   project, and remembers browser + project. Later commands restart the browser by themselves if it was closed.
+   Browsers: chrome, edge, brave, opera, vivaldi, chromium, firefox, webkit, or a path (`browser --list`).
+   `gflow` / `gflow.cmd` in the skill folder are short launchers for the same script.
 
 ## Jobs files (JSONL, one job per line; relative paths are relative to the jobs file)
 - Images: `{"id": "s001a", "prompt": "...", "refs": ["ref/styleref.jpg", "images/rloc_building.jpg"]}`
@@ -28,11 +27,16 @@ A ref / start frame is picked from the project's assets by file stem (`styleref`
 
 ## Commands
 ```
-python scripts/gflow_autopilot.py images JOBS --project URL --out DIR [options]
-python scripts/gflow_autopilot.py clips  JOBS --project URL --out DIR [options] [--seconds 8] [--max-credits 60]
-python scripts/gflow_autopilot.py probe    --project URL        # text overview of the page, costs nothing
-python scripts/gflow_autopilot.py download --project URL --names a,b --kind image|clip --out DIR [--download OPT]
+python scripts/gflow_autopilot.py images JOBS [--project URL] [--out DIR] [options]
+python scripts/gflow_autopilot.py clips  JOBS [--project URL] [--out DIR] [options] [--seconds 8] [--max-credits 60]
+python scripts/gflow_autopilot.py new-project --title "EP10"     # creates + remembers the project
+python scripts/gflow_autopilot.py probe                           # text overview of the page, costs nothing
+python scripts/gflow_autopilot.py download --names a,b --kind image|clip --out DIR
 ```
+- `--project` defaults to the last project used; `--out` defaults to `<jobs folder>/images` or `/clips`.
+- Jobs whose output file already exists are skipped (safe to re-run after an interruption). `--ids a,b` or `--redo`
+  regenerates; the old file moves to `<out>/rejected/`.
+- Output is quiet: submitted / saved / FAILED / SKIP lines and the final `SUMMARY`. `-v` adds progress lines.
 Options (labels as Flow shows them; omitted = keep Flow's current setting):
 
 | option | images | clips |

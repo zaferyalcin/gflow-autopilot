@@ -85,8 +85,11 @@ def load_state():
 
 
 def save_state(st):
+    """Merge `st` into the saved state (browser, port, exe, last project)."""
     HOME.mkdir(parents=True, exist_ok=True)
-    STATE.write_text(json.dumps(st, indent=1), encoding="utf-8")
+    cur = load_state()
+    cur.update(st)
+    STATE.write_text(json.dumps(cur, indent=1), encoding="utf-8")
 
 
 def profile_dir(name):
@@ -171,8 +174,8 @@ class Session:
             self.ctx = getattr(self.pw, self.name).launch_persistent_context(
                 str(profile_dir(self.name)), headless=False, accept_downloads=True)
             return self.ctx
-        if not cdp_alive(self.port):
-            sys.exit(f"No flow browser on port {self.port}. Run: gflow_autopilot.py browser --browser {self.name}")
+        if not cdp_alive(self.port):  # start it on demand (keeps its profile and Google sign-in)
+            print(start(self.name, "https://flow.google.com", self.port), flush=True)
         self.br = self.pw.chromium.connect_over_cdp(f"http://127.0.0.1:{self.port}")
         self.ctx = self.br.contexts[0]
         return self.ctx

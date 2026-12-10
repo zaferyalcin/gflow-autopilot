@@ -1,79 +1,180 @@
 # gflow-autopilot
 
-Batch-generate **Google Flow** images and video clips from a JSONL file, without screenshots or manual clicking.
-Built as an agent skill (Claude Code, Antigravity, any agent that reads `SKILL.md`), but it is a plain CLI too.
-Unofficial: not affiliated with or endorsed by Google. "Google Flow" is a trademark of Google LLC.
+**Google Flow automation: bulk-generate Nano Banana images and Omni Flash / Veo video clips from a prompt list.
+One command, no screenshots, no clicking. Works as a Claude Code / Antigravity agent skill or a standalone CLI.**
 
-- Pick the model, aspect ratio, resolution and outputs per run (`--model "Nano Banana 3"`, `--model Omni`, `--aspect 9:16`, ...)
-- References and start frames from local files: uploaded to the Flow project automatically when missing
-- Waits for results, names each tile after its job id, downloads the free option, files `<out>/<id>.jpg|.mp4`
-- Works with Chrome, Edge, Brave, Opera, Vivaldi, Chromium (attached over CDP) and Firefox / WebKit (Playwright builds)
-- Safety: refuses 4K/8K/credit downloads, per-clip credit cap, setting guard, never deletes files
+gflow-autopilot is an **Agent Skill** (a folder with a `SKILL.md` that AI coding agents such as Claude Code or
+Antigravity load on demand) **and** a plain command-line tool. You hand it a JSONL file of prompts; it fills Flow's
+composer, submits, waits, names every result after its job id, downloads the free version and saves
+`images/<id>.jpg` or `clips/<id>.mp4`.
 
-It drives the normal Flow web app with your own signed-in account, so it uses your plan's Flow credits and limits;
-there is no API key and no extra billing.
+![Before and after: agent steps, screenshots and cost per episode](docs/before-after.svg)
 
-## Why: measured cost of driving Flow by screenshots
+> Unofficial: not affiliated with or endorsed by Google. "Google Flow" is a trademark of Google LLC.
+> It automates the normal Flow web app with your own signed-in account: your plan's Flow credits and limits apply,
+> there is no API key and no extra billing.
 
-Before this tool, an AI agent drove Flow in a browser: screenshot, click, type, screenshot, download, file.
-`tools/measure_usage.py` sums the token usage recorded in Claude Code session logs. Measured on a real
-production run (18 sessions, Oct–Nov 2026, about 8 video episodes of ~140 images + ~25 clips each):
+**Good for:** faceless YouTube channels, AI short films and explainers, storyboards, product shots, social media
+batches: anyone who needs dozens or hundreds of consistent Google Flow images or clips (same character, same style,
+reference images, start frames) without babysitting a browser tab.
 
-| | Browser + screenshots (before) | This script (after) |
-|---|---|---|
-| Agent turns spent on browser steps | 5,411 (≈ 680 per episode) | ≈ 10 per episode |
-| Screenshots read by the model | 3,366 | 0 |
-| Cache-read input tokens | 2.40 B | ≈ 4 M per episode at the same context size |
-| Cache-write input tokens | 24.5 M | negligible |
-| Output tokens | 3.0 M | ≈ 5 k per episode |
-| Cost at Claude Opus 5.5 API prices* | **≈ $660 (≈ $80 per episode)** | **≈ $1 per episode** |
-| Per month at 12 episodes | ≈ $1,000 | ≈ $12 |
+---
 
-\* $0.20 / M cache read, $5 / M cache write, $20 / M output. On a Claude subscription the same ratio applies to
-usage limits instead of dollars. "After" assumes the same large session context (≈ 440 k tokens per turn) as the
-measured runs; run from a small sub-agent it is a few cents. Some of the "before" browser steps were other web work
-done in the same sessions, so the per-episode Flow figure is an upper estimate.
+## Why it exists: measured, not guessed
 
-The main cost was not the screenshots themselves but re-reading the whole conversation on every browser step.
-One command per batch removes ~99 % of those steps. Wall-clock time also drops: an image goes from prompt to
-saved file in about 30 seconds without supervision.
+The tool was built for a stick-figure "what if, day by day" YouTube channel that publishes 10-40 minute narrated
+videos made from Flow stills and clips. Before it existed, an AI agent produced every asset by driving Flow in a
+browser: take a screenshot, click, type, take a screenshot, download, file it. Every one of those steps re-sends the
+agent's whole conversation, so the cost was the re-reading, not the pictures.
 
-Measure your own sessions:
+`tools/measure_usage.py` reads the token counts in Claude Code's own session logs. The real numbers for the first
+eight episodes (18 sessions, Oct-Nov 2026):
+
+| Episode | Finished video | Files in images/ | Files in clips/ |
+|---|---:|---:|---:|
+| Zombie apocalypse, year 1 | 26.8 min | 169 | 174 |
+| Becoming immortal | 17.4 min | 165 | 143 |
+| Zombie apocalypse, year 2 | 30.2 min | 417 | 218 |
+| The man in the yellow raincoat | 26.4 min | 198 | 136 |
+| Humanity's last spaceship | 11.5 min | 236 | 170 |
+| 30 days as a medieval lord | 10.8 min | 186 | 134 |
+| Immune in a zombie apocalypse | 39.1 min | 408 | 254 |
+| A year of rain | 15.1 min | 187 | 152 |
+| **Total** | **177 min** | **1,966** | **1,381** |
+
+| | Browser + screenshots (before) | gflow-autopilot (after) |
+|---|---:|---:|
+| Agent steps for Flow work | 5,411 (≈ 680 per episode) | ≈ 10 per episode |
+| Screenshots read by the model | 3,366 (≈ 420 per episode) | 0 |
+| Input tokens re-read from cache | 2.40 billion | ≈ 4 million per episode |
+| Output tokens | 3.0 million | ≈ 5 thousand per episode |
+| Cost at Claude Opus 5.5 API prices\* | **≈ $660 total, ≈ $83 per episode, ≈ $3.70 per finished minute** | **≈ $1 per episode, ≈ $0.05 per finished minute** |
+| At 12 episodes a month | ≈ $1,000 | ≈ $12 |
+| Agent attention | supervises every asset | starts a batch, reads one summary line |
+
+\* $0.20 / M cache read, $5 / M cache write, $20 / M output. On a Claude subscription there is no bill, but the same
+ratio applies to your usage limits. "After" assumes the same large session context as the measured runs (≈ 440 k
+tokens per step); run from a small sub-agent it costs a few cents. A few of the "before" browser steps were other
+web work done in the same sessions, so the before figure is an upper estimate for Flow alone.
+
+Speed: an image goes from prompt to saved file in about 30 seconds; a 4-second clip in about 90 seconds, unattended.
+
+Measure your own sessions: `python tools/measure_usage.py --out usage_report.json`
+
+---
+
+## Install
+
+### Option A: let your AI agent install it (recommended)
+Paste this into Claude Code, Antigravity or any agent that can run commands:
+
+> Install the gflow-autopilot skill from https://github.com/zaferyalcin/gflow-autopilot : clone it into this
+> project's skills folder (`.claude/skills/gflow-autopilot` for Claude Code, `.agents/skills/gflow-autopilot` for
+> Antigravity), run `pip install -r requirements.txt`, then run `python scripts/gflow_autopilot.py setup` from that
+> folder and wait while I sign in to Google in the browser window it opens. From now on use this skill for every
+> Google Flow image or clip batch.
+
+The agent reads `SKILL.md` and from then on uses the tool by itself when you ask for Flow work
+("generate the images in image_prompts.jsonl", "make clips s001a-s010a").
+
+### Option B: by hand
 ```bash
-python tools/measure_usage.py --out usage_report.json [--since 2026-11-01]
-```
-
-## Quick start
-```bash
+git clone https://github.com/zaferyalcin/gflow-autopilot
+cd gflow-autopilot
 pip install -r requirements.txt
-python scripts/gflow_autopilot.py browser --browser chrome     # sign in to Google once in the window that opens
-python scripts/gflow_autopilot.py new-project --title "My batch"  # prints the project URL
-python scripts/gflow_autopilot.py images examples/images.jsonl --project <URL> --out out/images
-python scripts/gflow_autopilot.py clips  examples/clips.jsonl  --project <URL> --out out/clips --model Omni --max-credits 30
+python scripts/gflow_autopilot.py setup --title "My first batch"   # sign in to Google once in the window that opens
 ```
-Output ends with a one-line summary:
-```
-SUMMARY {"submitted": 1, "done": 1, "failed": 0, "credits": 12, "failed_ids": []}
-```
+Optional: put the folder on your PATH and use the short launcher `gflow` (`gflow.cmd` on Windows, `./gflow` elsewhere).
+
+**Requirements:** Python 3.9+, a Google account with Flow access, and Chrome, Edge, Brave, Opera, Vivaldi or Chromium
+(or `playwright install firefox` / `webkit`).
+
+---
+
+## Use
+
+1. Write a jobs file, one JSON object per line (paths are relative to the jobs file):
+   ```json
+   {"id": "s001a", "prompt": "A stick figure opens a shop shutter on a sunny morning...", "refs": ["ref/style.jpg", "ref/character.jpg"]}
+   ```
+   For clips: `{"id": "s001a", "prompt": "He pushes the shutter up...", "seconds": 6, "start_frame": "images/s001a.jpg"}`
+2. Run it:
+   ```bash
+   gflow images image_prompts.jsonl                 # -> images/<id>.jpg next to the jobs file
+   gflow clips clips.jsonl --max-credits 30         # -> clips/<id>.mp4
+   ```
+3. Read the last line:
+   ```
+   SUMMARY {"submitted": 12, "done": 11, "failed": 1, "credits": 0, "failed_ids": ["s007b"]}
+   ```
+
+Re-running the same command skips everything already saved (no double credits after an interruption).
+`--ids s007b` regenerates specific jobs; the old file moves to `rejected/`.
+
+Useful options (labels exactly as Flow shows them):
+
+| option | images | clips |
+|---|---|---|
+| `--model` | `Nano Banana 3` (default), `Nano Banana 2.1`, ... | `Omni` (default, Omni 1.2 Flash), `Veo 3.1 - Lite` |
+| `--aspect` | `16:9`, `9:16`, `1:1`, `4:3`, `21:9`, ... | `16:9`, `9:16` |
+| `--res` | `1k`, `2k` | `360p`, `720p` |
+| `--count` | outputs per prompt, default 1 | default 1 (extra outputs cost credits) |
+| `--download` | `Original` (default, free) | `1080p` (default, free) |
+
+Other commands: `setup`, `new-project`, `probe` (text snapshot of the page), `download` (re-download named results),
+`browser --list`. Add `-v` to see progress lines. Full reference: [SKILL.md](SKILL.md).
+
+---
 
 ## How it works
-1. `browser` starts a regular browser window with a dedicated profile and remote debugging on `127.0.0.1:9333`
-   (no automation flags, so Google sign-in works). Firefox/WebKit run as a Playwright persistent profile instead.
-2. Each command attaches with Playwright, finds (or opens) the Flow project tab and injects `scripts/flow_page.js`,
-   a small set of DOM helpers (`window.FA`) that find controls by their accessible labels.
-3. Settings are applied through Flow's own settings panel and verified; the run stops if a value is not found.
-4. Per job: clear the composer, add refs / start frame (upload via the file chooser if needed), type the prompt,
-   press Enter (a real key press), wait 8 s. Batches of 4 images / 5 clips are collected together.
-5. Finished tiles are renamed to the job id, downloaded with Playwright's download API and saved to `--out`.
 
-See [SKILL.md](SKILL.md) for every option, the jobs format and how to repair a selector when Flow's UI changes.
+1. `setup` starts a normal browser window with its own profile and remote debugging on `127.0.0.1:9333`
+   (no automation flags, so Google sign-in works) and remembers the browser and the last project.
+2. Each command attaches with Playwright and injects `scripts/flow_page.js`, a small set of helpers that find
+   Flow's controls by their accessible labels instead of by looking at pixels.
+3. Settings (mode, model, aspect, resolution, outputs) are chosen in Flow's own panel and verified before anything
+   is submitted.
+4. Per job: references / start frame (uploaded from disk if the project lacks them), prompt, a real Enter key press,
+   an 8-second gap. Results are collected in batches, renamed to the job id and downloaded.
 
-## Requirements
-- Python 3.9+ and `playwright` (`pip install -r requirements.txt`)
-- A Google account with Flow access
-- A Chromium-family browser, or `playwright install firefox` / `webkit`
+## Safety built in
+- Never picks 4K / 8K / anything that mentions credits in the download menu.
+- Shows and checks each clip's credit cost; skips clips above `--max-credits`.
+- Stops before submitting if a setting cannot be applied.
+- Submits exactly the jobs given, with no automatic retries; policy refusals are logged and skipped.
+- Never deletes anything, in Flow or on disk.
 
-## Notes
-- Flow has no public API for this; the skill automates the web UI you already use. Keep batches reasonable and the
-  submit gap at 8 s or more, or Flow may pause for "unusual activity".
-- Selectors are text/aria-label based and English-UI based. If Flow changes, run `probe` and update `flow_page.js`.
+## When Flow changes its UI
+Run `gflow probe`, compare the labels with the ones listed at the end of `SKILL.md`, adjust `scripts/flow_page.js`,
+and test with one image (images cost no credits).
+
+---
+
+## FAQ
+
+**Is there an official Google Flow API?**
+Not for Flow's web app and plan credits. The Gemini API sells the underlying models separately (per image / per
+second of video). gflow-autopilot uses the Flow app you already pay for, so images that are free in Flow stay free.
+
+**Can I bulk download from Google Flow?**
+Yes: every result is renamed to its job id and downloaded at the free option (original size for images, 1080p for
+clips). `download --names a,b,c` re-downloads named results later.
+
+**Which agents can use the skill?**
+Any agent that reads `SKILL.md` skills and can run shell commands: Claude Code, Antigravity, Codex CLI, Cursor,
+Gemini CLI and similar. Without an agent it is a normal Python CLI.
+
+**Does it work on macOS and Linux?**
+Yes. Browser detection covers Windows, macOS and Linux paths; pass `--browser /path/to/browser` for anything else.
+
+**Will Google block it?**
+It types into the regular web app at a human pace (8 s between submits, batches of 4-5) with your own account. Keep
+batches reasonable; Flow may pause any account that floods it.
+
+**Does it keep characters consistent?**
+It passes your reference images (character sheets, style frames, location anchors) and start frames with every job,
+which is what Flow needs for consistency; the prompts are yours.
+
+<sub>Keywords: Google Flow automation, Google Flow bulk image generator, Google Flow batch video, Nano Banana batch,
+Omni Flash, Veo 3.1, Flow API alternative, Playwright automation, Claude Code skill, Antigravity skill, AI video
+pipeline, faceless YouTube automation.</sub>

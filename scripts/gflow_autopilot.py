@@ -35,9 +35,14 @@ CLIP_DL = os.environ.get("FLOW_CLIP_DL", "1080p")     # free option label in the
 LOG = None
 
 
-def log(msg):
+VERBOSE = False
+
+
+def log(msg, quiet=False):
+    """Print a line (unless quiet) and always append it to the log file."""
     line = time.strftime("%H:%M:%S ") + msg
-    print(line, flush=True)
+    if not quiet:
+        print(line, flush=True)
     if LOG:
         with open(LOG, "a", encoding="utf-8") as f:
             f.write(line + "\n")
@@ -74,8 +79,21 @@ def open_project(ctx, project):
     return page
 
 
+def resolve_project(a):
+    """--project, else the last project used (saved in the state file)."""
+    if getattr(a, "project", None):
+        browsers.save_state({"project": a.project})
+        return a.project
+    last = browsers.load_state().get("project")
+    if not last:
+        sys.exit("No Flow project yet: pass --project <url> once, or run `new-project`.")
+    a.project = last
+    return last
+
+
 def attach(pw, a):
     """Connect to (or launch) the selected browser and return the Flow project page with helpers injected."""
+    resolve_project(a)
     ctx = browsers.Session(pw, a.browser, a.port).__enter__()  # closed when the Playwright driver stops
     return open_project(ctx, a.project)
 
@@ -104,6 +122,16 @@ def load_jobs(path, ids):
             sys.exit(f"ids not in {path}: {missing}")
         rows = [by[i] for i in want]
     return base, rows
+
+
+def todo(jobs, out, ext, a):
+    """Skip jobs whose output file already exists (resume / no double credits), unless --redo or --ids."""
+    if a.redo or a.ids:
+        return jobs
+    keep = [j for j in jobs if not (out / f"{j['id']}{ext}").exists()]
+    if len(keep) < len(jobs):
+        log(f"skipping {len(jobs) - len(keep)} job(s) already in {out.name}/ (use --redo or --ids to regenerate)")
+    return keep
 
 
 def asset_name(ref):
@@ -223,7 +251,7 @@ def wait_batch(page, n, kind, timeout):
         else:
             state = f"{len(ts)}/{n} tiles"
         if state != last:
-            log(f"  waiting: {state}")
+            log(f"  waiting: {state}", quiet=not VERBOSE)
             last = state
         time.sleep(5)
     return ev(page, "n => FA.fresh(n)", n)
@@ -272,9 +300,13 @@ def cmd_probe(a):
 
 def cmd_images(a):
     from playwright.sync_api import sync_playwright
+    resolve_project(a)
     base, jobs = load_jobs(a.jobs, a.ids)
     out = Path(a.out).resolve()
     stats = {"submitted": [], "done": [], "failed": []}
+    jobs = todo(jobs, out, ".jpg", a)
+    if not jobs:
+        return summary(stats)
     with sync_playwright() as pw:
         page = attach(pw, a)
         apply_settings(page, a, "image")
@@ -309,9 +341,13 @@ def cmd_images(a):
 
 def cmd_clips(a):
     from playwright.sync_api import sync_playwright
+    resolve_project(a)
     base, jobs = load_jobs(a.jobs, a.ids)
     out = Path(a.out).resolve()
     stats = {"submitted": [], "done": [], "failed": [], "credits": 0}
+    jobs = todo(jobs, out, ".mp4", a)
+    if not jobs:
+        return summary(stats)
     with sync_playwright() as pw:
         page = attach(pw, a)
         has_frames = any(j.get("start_frame") or j.get("start") for j in jobs)
@@ -360,6 +396,32 @@ def cmd_clips(a):
     summary(stats)
 
 
+def cmd_setup(a):
+    """One-time setup: start the browser, wait for the Google sign-in, create/remember a project."""
+    from playwright.sync_api import sync_playwright
+    log(browsers.start(a.browser, FLOW_HOME, a.port or browsers.DEFAULT_PORT) if (a.browser or "") not in browsers.PLAYWRIGHT_ONLY else "")
+    with sync_playwright() as pw:
+        ctx = browsers.Session(pw, a.browser, a.port).__enter__()
+        page = next((p for p in ctx.pages if "flow.google" in p.url), None) or ctx.new_page()
+        if "flow.google" not in page.url:
+            page.goto(FLOW_HOME, wait_until="domcontentloaded")
+        log("Waiting for the Google sign-in in the browser window (up to 10 min)...")
+        for _ in range(300):
+            try:
+                if page.locator("button", has_text="New project").count() or "/project/" in page.url:
+                    break
+            except Exception:
+                pass
+            time.sleep(2)
+        else:
+            sys.exit("Not signed in after 10 minutes. Sign in to Google in that window and run setup again.")
+        log("Signed in to Flow.")
+    if a.title:
+        cmd_new_project(a)
+    st = browsers.load_state()
+    log(f"READY browser={st.get('browser')} project={st.get('project') or '(none yet: run new-project)'}")
+
+
 def cmd_new_project(a):
     """Create a new Flow project and print its URL (optionally titled)."""
     from playwright.sync_api import sync_playwright
@@ -384,7 +446,8 @@ def cmd_new_project(a):
                 log(f"title: {r}")
             except Exception as e:
                 log(f"title not set ({e.__class__.__name__}); rename it in Flow if needed")
-        log(f"PROJECT {url}")
+        browsers.save_state({"project": url})
+        log(f"PROJECT {url}  (saved as the default project)")
 
 
 def cmd_download(a):
@@ -410,8 +473,10 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    def common(s, project_required=True):
-        s.add_argument("--project", required=project_required, help="Flow project URL")
+    p.add_argument("-v", "--verbose", action="store_true", help="also print progress lines (always in the log)")
+
+    def common(s, project_required=False):
+        s.add_argument("--project", required=project_required, help="Flow project URL (default: the last one used)")
         s.add_argument("--browser", help=f"{'|'.join(browsers.ALL)} or a path to a Chromium-based browser exe "
                                           "(default: the one last started with `browser`)")
         s.add_argument("--port", type=int, help=f"remote debugging port (default {browsers.DEFAULT_PORT})")
@@ -420,6 +485,9 @@ def main():
     common(b, False)
     b.add_argument("--list", action="store_true", help="list installed browsers")
     common(sub.add_parser("probe", help="text overview of the Flow page (no credits)"))
+    su = sub.add_parser("setup", help="one-time setup: start the browser, wait for Google sign-in, optional new project")
+    common(su)
+    su.add_argument("--title", help="also create a Flow project with this title")
     n = sub.add_parser("new-project", help="create a new Flow project and print its URL")
     common(n, False)
     n.add_argument("--title")
@@ -427,7 +495,8 @@ def main():
         s = sub.add_parser(name, help=f"generate {name} from a JSONL jobs file")
         s.add_argument("jobs")
         common(s)
-        s.add_argument("--out", required=True, help="folder for <id>.jpg / <id>.mp4")
+        s.add_argument("--out", help=f"folder for <id> files (default: <jobs folder>/{name})")
+        s.add_argument("--redo", action="store_true", help="regenerate jobs whose output file already exists")
         s.add_argument("--ids", help="comma list; default = all jobs in the file")
         s.add_argument("--model", help=f"model label as shown in Flow (default {'IMAGE' if name == 'images' else 'CLIP'}_MODEL)")
         s.add_argument("--aspect", help="aspect ratio as shown in Flow, e.g. 16:9, 9:16, 1:1")
@@ -448,10 +517,14 @@ def main():
     d.add_argument("--names", required=True); d.add_argument("--kind", choices=["image", "clip"], required=True)
     d.add_argument("--out", required=True); d.add_argument("--download", dest="dl")
     a = p.parse_args()
+    global VERBOSE
+    VERBOSE = a.verbose
+    if a.cmd in ("images", "clips") and not a.out:
+        a.out = str(Path(a.jobs).resolve().parent / a.cmd)
     if getattr(a, "out", None):
         Path(a.out).mkdir(parents=True, exist_ok=True)
         LOG = str(Path(a.out) / "gflow_autopilot.log")
-    {"browser": cmd_browser, "probe": cmd_probe, "new-project": cmd_new_project, "images": cmd_images, "clips": cmd_clips, "download": cmd_download}[a.cmd](a)
+    {"browser": cmd_browser, "setup": cmd_setup, "probe": cmd_probe, "new-project": cmd_new_project, "images": cmd_images, "clips": cmd_clips, "download": cmd_download}[a.cmd](a)
 
 
 if __name__ == "__main__":
