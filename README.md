@@ -1,10 +1,10 @@
 # gflow-autopilot
 
 **Google Flow automation: bulk-generate Nano Banana images and Omni Flash / Veo video clips from a prompt list.
-One command, no screenshots, no clicking. Works as a Claude Code / Antigravity agent skill or a standalone CLI.**
+One command, no screenshots, no clicking. Works as an agent skill for Claude Code, Codex CLI, Gemini CLI and Antigravity, or as a standalone CLI.**
 
-gflow-autopilot is an **Agent Skill** (a folder with a `SKILL.md` that AI coding agents such as Claude Code or
-Antigravity load on demand) **and** a plain command-line tool. You hand it a JSONL file of prompts; it fills Flow's
+gflow-autopilot is an **Agent Skill** (a folder with a `SKILL.md` that AI coding agents such as Claude Code, Codex CLI,
+Gemini CLI or Antigravity load on demand) **and** a plain command-line tool. You hand it a JSONL file of prompts; it fills Flow's
 composer, submits, waits, names every result after its job id, downloads the free version and saves
 `images/<id>.jpg` or `clips/<id>.mp4`.
 
@@ -66,11 +66,11 @@ Measure your own sessions: `python tools/measure_usage.py --out usage_report.jso
 ## Install
 
 ### Option A: let your AI agent install it (recommended)
-Paste this into Claude Code, Antigravity or any agent that can run commands:
+Paste this into Claude Code, Codex CLI, Gemini CLI, Antigravity or any agent that can run commands:
 
 > Install the gflow-autopilot skill from https://github.com/zaferyalcin/gflow-autopilot : clone it into this
 > project's skills folder (`.claude/skills/gflow-autopilot` for Claude Code, `.agents/skills/gflow-autopilot` for
-> Antigravity), run `pip install -r requirements.txt`, then run `python scripts/gflow_autopilot.py setup` from that
+> Codex CLI, Gemini CLI and Antigravity), run `pip install -r requirements.txt`, then run `python scripts/gflow_autopilot.py setup` from that
 > folder and wait while I sign in to Google in the browser window it opens. From now on use this skill for every
 > Google Flow image or clip batch.
 
@@ -84,6 +84,10 @@ cd gflow-autopilot
 pip install -r requirements.txt
 python scripts/gflow_autopilot.py setup --title "My first batch"   # sign in to Google once in the window that opens
 ```
+**Skill folders:** Claude Code `.claude/skills/` (or `~/.claude/skills/`), Codex CLI and Antigravity `.agents/skills/`
+(or `~/.agents/skills/`), Gemini CLI `.gemini/skills/` or `.agents/skills/`. Gemini CLI can also install it directly:
+`gemini skills install https://github.com/zaferyalcin/gflow-autopilot`.
+
 Optional: put the folder on your PATH and use the short launcher `gflow` (`gflow.cmd` on Windows, `./gflow` elsewhere).
 
 **Requirements:** Python 3.9+, a Google account with Flow access, and Chrome, Edge, Brave, Opera, Vivaldi or Chromium
@@ -180,5 +184,5 @@ which is what Flow needs for consistency; the prompts are yours.
 MIT. See [LICENSE](LICENSE).
 
 <sub>Keywords: Google Flow automation, Google Flow bulk image generator, Google Flow batch video, Nano Banana batch,
-Omni Flash, Veo 3.1, Flow API alternative, Playwright automation, Claude Code skill, Antigravity skill, AI video
+Omni Flash, Veo 3.1, Flow API alternative, Playwright automation, Claude Code skill, Codex CLI skill, Gemini CLI skill, Antigravity skill, AI video
 pipeline, faceless YouTube automation.</sub>
