@@ -175,6 +175,10 @@ batches reasonable; Flow may pause any account that floods it.
 It passes your reference images (character sheets, style frames, location anchors) and start frames with every job,
 which is what Flow needs for consistency; the prompts are yours.
 
+## License
+
+MIT. See [LICENSE](LICENSE).
+
 <sub>Keywords: Google Flow automation, Google Flow bulk image generator, Google Flow batch video, Nano Banana batch,
 Omni Flash, Veo 3.1, Flow API alternative, Playwright automation, Claude Code skill, Antigravity skill, AI video
 pipeline, faceless YouTube automation.</sub>
