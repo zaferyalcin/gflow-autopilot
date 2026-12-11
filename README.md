@@ -8,6 +8,10 @@ Gemini CLI or Antigravity load on demand) **and** a plain command-line tool. You
 composer, submits, waits, names every result after its job id, downloads the free version and saves
 `images/<id>.jpg` or `clips/<id>.mp4`.
 
+![Demo: Claude Code is asked for 4 story images; gflow-autopilot types the prompts into Google Flow, generates them with Nano Banana 3 and saves the files](docs/demo.gif)
+
+<sub>36-second demo, sped up. Full quality: [docs/demo.mp4](docs/demo.mp4)</sub>
+
 ![Before and after: agent steps, screenshots and cost per episode](docs/before-after.svg)
 
 > Unofficial: not affiliated with or endorsed by Google. "Google Flow" is a trademark of Google LLC.
